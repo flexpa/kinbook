@@ -49,6 +49,9 @@ bun packages/cli/src/index.ts search "jane"
 # Record a fact on an EXISTING person — always by id, never by name-matching
 bun packages/cli/src/index.ts update kelly_joshua --born "1988"
 
+# Or start from an existing tree exported from Ancestry etc.
+bun packages/cli/src/index.ts --db my-tree.db import ~/Downloads/my-tree.ged
+
 # Export to GEDCOM
 bun packages/cli/src/index.ts export gedcom55 > family-tree.ged
 
@@ -71,6 +74,7 @@ you run from the repository root, where the real database lives.
 | `export [gedcom55\|gedcom70]` | Project the tree to GEDCOM text on stdout. |
 | `export fhir5 <person-id>` | Project the tree to a FHIR R5 Bundle on stdout: a Patient for `<person-id>` plus one FamilyMemberHistory per connected relative. |
 | `tree` | Print an ASCII outline of the tree. |
+| `import <file.ged>` | Load a GEDCOM export (Ancestry, FamilySearch, Gramps, …) into an **empty** database: people, families, events, places, notes, sources, citations and media records. Ids are kept from the file (`@I12@` → `I12`). Prints what it imported, which vendor tags it skipped, and any problems in the file. |
 
 Dates accept `YYYY-MM-DD`, `YYYY-MM`, `YYYY`, or `abt YYYY`. Sex accepts
 `m|f|o|u` or `male|female|other|unknown` and is stored as the full word.

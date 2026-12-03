@@ -19,6 +19,11 @@ export function eventTag(type: string, dialect: "55" | "70"): string {
     case "burial": return "BURI";
     case "marriage": return "MARR";
     case "divorce": return "DIV";
+    // standard in both 5.5.x and 7.0
+    case "residence": return "RESI";
+    case "census": return "CENS";
+    case "immigration": return "IMMI";
+    case "occupation": return "OCCU";
     default: return dialect === "70" ? type.toUpperCase() : "_EVENT";
   }
 }

@@ -169,6 +169,26 @@ async function main() {
         process.stdout.write(out);
         break;
       }
+      case "import": {
+        const file = args[1];
+        if (!file) throw new Error(`usage: ftree [--db <new file>] import <file.ged>`);
+        const f = Bun.file(file);
+        if (!(await f.exists())) throw new Error(`no such file: ${file}`);
+        const r = await actions.importGedcom(await f.text());
+        console.log(
+          `imported ${r.people} people, ${r.families} families, ${r.events} events, ` +
+            `${r.sources} sources, ${r.citations} citations, ${r.media} media (${r.mediaLinks} linked) into ${flags.db}`,
+        );
+        const ignored = Object.entries(r.ignoredTags).sort((a, b) => b[1] - a[1]);
+        if (ignored.length) {
+          console.log(`not imported: ${ignored.map(([t, n]) => `${t} ×${n}`).join(", ")}`);
+        }
+        if (r.warnings.length) {
+          console.log(`${r.warnings.length} warning(s):`);
+          for (const w of r.warnings) console.log(`  ${w}`);
+        }
+        break;
+      }
       case "tree": {
         const [people, families] = await Promise.all([actions.listPeople(), actions.listFamilies()]);
         printTree({ people, families });
@@ -198,6 +218,7 @@ function usage(): string {
     "  ftree [--db <file>] export [gedcom55|gedcom70]",
     "  ftree [--db <file>] export fhir5 <person-id>   (FHIR R5 Bundle; the person is the Patient)",
     "  ftree [--db <file>] tree",
+    "  ftree [--db <new file>] import <file.ged>   (load a GEDCOM export into an empty tree)",
     "  ftree help",
     "",
     "Event flags (add and update):",

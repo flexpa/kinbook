@@ -1,7 +1,7 @@
-import type { GedcomDocument, GedEvent } from "./model";
+import type { GedcomDocument } from "./model";
 import { child, node } from "./model";
-import { eventTag, formatDate } from "./date";
 import { write } from "./write";
+import { attachCitation, attachEvent, mediaRecord, repositoryRecord, sourceRecord } from "./records";
 import { addNote, nameValue } from "./gedcom55";
 
 /**
@@ -13,6 +13,9 @@ export function toGedcom70(doc: GedcomDocument): string {
   const roots = [header70()];
   for (const indi of doc.individuals) roots.push(individual70(indi));
   for (const fam of doc.families) roots.push(family70(fam));
+  for (const s of doc.sources ?? []) roots.push(sourceRecord(s));
+  for (const m of doc.media ?? []) roots.push(mediaRecord(m, "70"));
+  for (const r of doc.repositories ?? []) roots.push(repositoryRecord(r));
   roots.push(node(0, "TRLR"));
   return write(roots);
 }
@@ -39,6 +42,8 @@ function individual70(indi: GedcomDocument["individuals"][number]) {
   for (const ev of indi.events) attachEvent(r, ev, "70");
   for (const ref of indi.childFamilyXrefs) child(r, "FAMC", ref);
   for (const ref of indi.spouseFamilyXrefs) child(r, "FAMS", ref);
+  for (const c of indi.citations ?? []) attachCitation(r, c);
+  for (const ref of indi.mediaXrefs ?? []) child(r, "OBJE", ref);
   for (const note of indi.notes ?? []) addNote(r, note);
   return r;
 }
@@ -49,14 +54,8 @@ function family70(fam: GedcomDocument["families"][number]) {
   if (fam.wifeXref) child(r, "WIFE", fam.wifeXref);
   for (const c of fam.childXrefs) child(r, "CHIL", c);
   for (const ev of fam.events) attachEvent(r, ev, "70");
+  for (const c of fam.citations ?? []) attachCitation(r, c);
+  for (const ref of fam.mediaXrefs ?? []) child(r, "OBJE", ref);
   for (const note of fam.notes ?? []) addNote(r, note);
   return r;
-}
-
-function attachEvent(parent: ReturnType<typeof node>, ev: GedEvent, dialect: "55" | "70"): void {
-  const e = child(parent, eventTag(ev.type, dialect));
-  const d = formatDate(ev.date);
-  if (d) child(e, "DATE", d);
-  if (ev.place) child(e, "PLAC", ev.place);
-  for (const note of ev.notes ?? []) addNote(e, note);
 }

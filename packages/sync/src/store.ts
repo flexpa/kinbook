@@ -3,6 +3,7 @@ import type {
   AddPersonInput,
   ExportFormat,
   Family,
+  ImportReport,
   Person,
   SearchResult,
   TreeStore,
@@ -11,9 +12,10 @@ import type {
 import { genId } from "@kinbook/database";
 import type { Repositories } from "@kinbook/database";
 import { toFhir5 } from "@kinbook/fhir";
-import type { GedcomDocument } from "@kinbook/gedcom";
+import type { GedCitation, GedcomDocument } from "@kinbook/gedcom";
 import { toGedcom55 } from "@kinbook/gedcom";
 import { toGedcom70 } from "@kinbook/gedcom";
+import { importGedcom } from "./import";
 
 /**
  * The bridge between the SQLite source of truth (@kinbook/database) and the
@@ -96,9 +98,37 @@ export class SyncStore implements TreeStore {
       if (!patientId) throw new Error("fhir5 export requires a patient: pass the person's node id");
       return toFhir5({ people, families, patientId });
     }
+    const x = (id: string) => `@${id}@`;
+
+    // citations hang off events and people; media off people and families
+    const citations = this.repo.listCitations();
+    const media = this.repo.listMedia();
+    const byEvent = new Map<string, GedCitation[]>();
+    const byPerson = new Map<string, GedCitation[]>();
+    for (const c of citations) {
+      const cite: GedCitation = { sourceXref: x(c.sourceId), page: c.page, quality: c.quality };
+      const [map, key] = c.eventId ? [byEvent, c.eventId] : [byPerson, c.personId];
+      if (!key) continue;
+      map.set(key, [...(map.get(key) ?? []), cite]);
+    }
+    const mediaOf = new Map<string, string[]>();
+    for (const m of media) {
+      const owner = m.personId ?? m.familyId;
+      if (owner) mediaOf.set(owner, [...(mediaOf.get(owner) ?? []), x(m.id)]);
+    }
+
+    const event = (e: Person["events"][number]) => ({
+      type: e.type,
+      date: e.date,
+      place: e.place?.name ?? null,
+      notes: e.notes ? [e.notes] : undefined,
+      value: e.value ?? null,
+      citations: byEvent.get(e.id),
+    });
+
     const doc: GedcomDocument = {
       individuals: people.map((p) => ({
-        xref: `@${p.id}@`,
+        xref: x(p.id),
         names: p.names.map((n) => ({
           given: n.given,
           surname: n.surname,
@@ -106,29 +136,31 @@ export class SyncStore implements TreeStore {
           suffix: n.suffix,
         })),
         sex: p.sex,
-        events: p.events.map((e) => ({
-          type: e.type,
-          date: e.date,
-          place: e.place?.name ?? null,
-          notes: e.notes ? [e.notes] : undefined,
-        })),
+        events: p.events.map(event),
         notes: p.notes ? [p.notes] : undefined,
-        childFamilyXrefs: p.parentFamilyIds.map((f) => `@${f}@`),
-        spouseFamilyXrefs: p.families.filter((f) => f.role !== "child").map((f) => `@${f.familyId}@`),
+        childFamilyXrefs: p.parentFamilyIds.map(x),
+        spouseFamilyXrefs: p.families.filter((f) => f.role !== "child").map((f) => x(f.familyId)),
+        citations: byPerson.get(p.id),
+        mediaXrefs: mediaOf.get(p.id),
       })),
       families: families.map((g) => ({
-        xref: `@${g.id}@`,
-        husbandXref: g.husbandId ? `@${g.husbandId}@` : null,
-        wifeXref: g.wifeId ? `@${g.wifeId}@` : null,
-        childXrefs: g.childrenIds.map((c) => `@${c}@`),
-        events: g.events.map((e) => ({
-          type: e.type,
-          date: e.date,
-          place: e.place?.name ?? null,
-          notes: e.notes ? [e.notes] : undefined,
-        })),
+        xref: x(g.id),
+        husbandXref: g.husbandId ? x(g.husbandId) : null,
+        wifeXref: g.wifeId ? x(g.wifeId) : null,
+        childXrefs: g.childrenIds.map(x),
+        events: g.events.map(event),
         notes: g.notes ? [g.notes] : undefined,
+        mediaXrefs: mediaOf.get(g.id),
       })),
+      sources: this.repo.listSources().map((s) => ({
+        xref: x(s.id),
+        title: s.title,
+        author: s.author,
+        publication: s.publication,
+        text: s.text,
+      })),
+      media: media.map((m) => ({ xref: x(m.id), fileRef: m.fileRef, mime: m.mime, title: m.caption })),
+      repositories: this.repo.listRepositories().map((r) => ({ xref: x(r.id), name: r.name })),
     };
     return format === "gedcom70" ? toGedcom70(doc) : toGedcom55(doc);
   }
@@ -143,5 +175,9 @@ export class SyncStore implements TreeStore {
 
   async getPerson(id: string): Promise<Person | null> {
     return this.repo.getPerson(id);
+  }
+
+  async importGedcom(text: string): Promise<ImportReport> {
+    return importGedcom(this.repo, text);
   }
 }

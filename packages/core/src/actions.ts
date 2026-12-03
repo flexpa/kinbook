@@ -44,6 +44,21 @@ export interface UpdatePersonInput {
   families?: Array<{ familyId: string; role: "husband" | "wife" | "child" }>;
 }
 
+/** What a GEDCOM import brought in, and what it could not place. */
+export interface ImportReport {
+  people: number;
+  families: number;
+  events: number;
+  sources: number;
+  citations: number;
+  media: number;
+  mediaLinks: number;
+  /** problems with the file: dangling pointers, contradictory links, lines it had to repair */
+  warnings: string[];
+  /** level-1 tags on people and families with no place in the tree, by count (mostly vendor tags) */
+  ignoredTags: Record<string, number>;
+}
+
 export interface SearchResult {
   person: Person;
   score: number;
@@ -59,6 +74,8 @@ export interface TreeStore {
   listPeople(): Promise<Person[]>;
   listFamilies(): Promise<Family[]>;
   getPerson(id: string): Promise<Person | null>;
+  /** Load a GEDCOM file's text into an empty tree. */
+  importGedcom(text: string): Promise<ImportReport>;
 }
 
 export interface Actions {
@@ -71,6 +88,8 @@ export interface Actions {
   listPeople(): Promise<Person[]>;
   listFamilies(): Promise<Family[]>;
   getPerson(id: string): Promise<Person | null>;
+  /** Load a GEDCOM file's text into an empty tree. */
+  importGedcom(text: string): Promise<ImportReport>;
 }
 
 let store: TreeStore | null = null;

@@ -95,3 +95,40 @@ test("fatal parse error returns exitCode 2", () => {
   expect(res.exitCode).toBe(2);
   expect(res.findings[0]!.rule).toBe("parse");
 });
+
+test("sources, citations, media and custom events are written lint-clean", () => {
+  const rich: GedcomDocument = {
+    individuals: [
+      {
+        ...doc.individuals[0]!,
+        events: [
+          {
+            type: "birth",
+            date: { qualifier: "exact", calendar: "gregorian", year: 1920 },
+            citations: [{ sourceXref: "@S1@", page: "Entry 42\nhttps://example.org/42", quality: "3" }],
+          },
+          { type: "custom", value: "Arrival", date: { qualifier: "exact", calendar: "gregorian", year: 1939 } },
+          { type: "custom", value: "BAPM" },
+          { type: "occupation", value: "Shipwright" },
+        ],
+        citations: [{ sourceXref: "@S1@" }],
+        mediaXrefs: ["@O1@"],
+      },
+      doc.individuals[1]!,
+    ],
+    families: doc.families,
+    sources: [{ xref: "@S1@", title: "Parish register", author: "St Mary's", text: "Line one\nLine two" }],
+    media: [{ xref: "@O1@", fileRef: "photo.jpg", mime: "image/jpeg", title: "Portrait" }],
+    repositories: [{ xref: "@R1@", name: "County archive" }],
+  };
+  for (const [write, dialect] of [[toGedcom55, "55"], [toGedcom70, "70"]] as const) {
+    const text = write(rich);
+    expect(lint(text, dialect).findings).toEqual([]);
+    expect(text).toContain("2 SOUR @S1@\n3 PAGE Entry 42\n4 CONT https://example.org/42\n3 QUAY 3");
+    expect(text).toContain("1 EVEN\n2 TYPE Arrival\n2 DATE 1939");
+    expect(text).toContain("1 BAPM");
+    expect(text).toContain("1 OCCU Shipwright");
+    expect(text).toContain("1 OBJE @O1@");
+    expect(text).toContain(`0 @O1@ OBJE\n1 FILE photo.jpg\n2 FORM ${dialect === "70" ? "image/jpeg" : "jpg"}\n2 TITL Portrait`);
+  }
+});
