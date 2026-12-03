@@ -83,8 +83,8 @@ export class Repositories {
     const placeId = ev.place ? getOrCreatePlace(this.store.db, ev.place.name) : null;
     this.store.db
       .query(
-        `INSERT INTO events (id, type, date_qualifier, date_calendar, date_year, date_month, date_day, date_text, place_id, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO events (id, type, date_qualifier, date_calendar, date_year, date_month, date_day, date_text, place_id, notes, value)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         ev.id,
@@ -97,7 +97,124 @@ export class Repositories {
         ev.date?.text ?? null,
         placeId,
         ev.notes ?? null,
+        ev.value ?? null,
       );
+  }
+
+  /** A source record — a book, an index, a census — that citations point at. */
+  addSource(input: {
+    id: string;
+    title?: string | null;
+    author?: string | null;
+    publication?: string | null;
+    text?: string | null;
+  }): void {
+    this.store.db
+      .query("INSERT INTO sources (id, title, author, publication, text) VALUES (?, ?, ?, ?, ?)")
+      .run(input.id, input.title ?? null, input.author ?? null, input.publication ?? null, input.text ?? null);
+  }
+
+  /** Cite a source as evidence for an event, or for a person as a whole. */
+  addCitation(input: {
+    sourceId: string;
+    eventId?: string | null;
+    personId?: string | null;
+    page?: string | null;
+    quality?: string | null;
+  }): void {
+    this.store.db
+      .query("INSERT INTO citations (id, source_id, event_id, person_id, page, quality) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(
+        rowIdFor("C"),
+        input.sourceId,
+        input.eventId ?? null,
+        input.personId ?? null,
+        input.page ?? null,
+        input.quality ?? null,
+      );
+  }
+
+  addMedia(input: { id: string; fileRef?: string | null; mime?: string | null; caption?: string | null }): void {
+    this.store.db
+      .query("INSERT INTO media (id, file_ref, mime, caption) VALUES (?, ?, ?, ?)")
+      .run(input.id, input.fileRef ?? null, input.mime ?? null, input.caption ?? null);
+  }
+
+  /**
+   * Link a media item to its subject. The schema allows one link per item;
+   * returns false when the item is already linked.
+   */
+  linkMedia(mediaId: string, to: { personId?: string; familyId?: string }): boolean {
+    const res = this.store.db
+      .query("INSERT OR IGNORE INTO media_links (media_id, person_id, family_id) VALUES (?, ?, ?)")
+      .run(mediaId, to.personId ?? null, to.familyId ?? null);
+    return res.changes > 0;
+  }
+
+  addRepository(input: { id: string; name?: string | null }): void {
+    this.store.db.query("INSERT INTO repositories (id, name) VALUES (?, ?)").run(input.id, input.name ?? null);
+  }
+
+  listSources(): Array<{ id: string; title: string | null; author: string | null; publication: string | null; text: string | null }> {
+    return this.store.db
+      .query<Record<string, string | null>, []>("SELECT id, title, author, publication, text FROM sources ORDER BY rowid")
+      .all()
+      .map((r) => ({ id: r.id!, title: r.title ?? null, author: r.author ?? null, publication: r.publication ?? null, text: r.text ?? null }));
+  }
+
+  /** Every citation, in the order it was recorded. */
+  listCitations(): Array<{ sourceId: string; eventId: string | null; personId: string | null; page: string | null; quality: string | null }> {
+    return this.store.db
+      .query<Record<string, string | null>, []>(
+        "SELECT source_id, event_id, person_id, page, quality FROM citations ORDER BY rowid",
+      )
+      .all()
+      .map((r) => ({
+        sourceId: r.source_id!,
+        eventId: r.event_id ?? null,
+        personId: r.person_id ?? null,
+        page: r.page ?? null,
+        quality: r.quality ?? null,
+      }));
+  }
+
+  /** Media items, each with its one link (if any). */
+  listMedia(): Array<{
+    id: string;
+    fileRef: string | null;
+    mime: string | null;
+    caption: string | null;
+    personId: string | null;
+    familyId: string | null;
+  }> {
+    return this.store.db
+      .query<Record<string, string | null>, []>(
+        `SELECT m.id, m.file_ref, m.mime, m.caption, l.person_id, l.family_id
+         FROM media m LEFT JOIN media_links l ON l.media_id = m.id ORDER BY m.rowid`,
+      )
+      .all()
+      .map((r) => ({
+        id: r.id!,
+        fileRef: r.file_ref ?? null,
+        mime: r.mime ?? null,
+        caption: r.caption ?? null,
+        personId: r.person_id ?? null,
+        familyId: r.family_id ?? null,
+      }));
+  }
+
+  listRepositories(): Array<{ id: string; name: string | null }> {
+    return this.store.db
+      .query<Record<string, string | null>, []>("SELECT id, name FROM repositories ORDER BY rowid")
+      .all()
+      .map((r) => ({ id: r.id!, name: r.name ?? null }));
+  }
+
+  /** Row counts, e.g. to refuse an import into a tree that already has people. */
+  counts(): { people: number; families: number } {
+    const n = (table: string) =>
+      this.store.db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0;
+    return { people: n("people"), families: n("families") };
   }
 
   addFamily(input: {
@@ -107,11 +224,12 @@ export class Repositories {
     wifeId?: string | null;
     childrenIds?: string[];
     marriage?: { date?: GenDate | null; place?: Place | null } | null;
+    notes?: string | null;
   }): Family {
     const id = input.id ?? rowIdFor("F");
     this.store.db
       .query("INSERT INTO families (id, type, notes) VALUES (?, ?, ?)")
-      .run(id, input.type ?? "spousal", null);
+      .run(id, input.type ?? "spousal", input.notes ?? null);
 
     if (input.husbandId) this.addMember(id, input.husbandId, "husband");
     if (input.wifeId) this.addMember(id, input.wifeId, "wife");
@@ -267,6 +385,7 @@ export class Repositories {
       date: makeDate(r),
       place: r.place_id == null ? null : { name: String(r._place_name ?? "") },
       notes: r.notes == null ? null : String(r.notes),
+      ...(r.value == null ? {} : { value: String(r.value) }),
     }));
   }
 

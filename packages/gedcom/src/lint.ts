@@ -27,7 +27,7 @@ const KNOWN_55 = new Set([
   "HUSB","WIFE","CHIL","NCHI","RESI","OCCU","TITL","EDUC","CAST","NMR","PROP","RELI",
   "SSN","IDNO","REFN","RIN","ALIA","ASSO","CHAN",
   "ADDR","ADR1","ADR2","ADR3","CITY","STAE","POST","CTRY","PHON","EMAIL","FAX","WWW",
-  "CONT","CONC","TIME","BLOB",
+  "CONT","CONC","TIME","BLOB","FILE",
 ]);
 
 const KNOWN_70 = new Set([
