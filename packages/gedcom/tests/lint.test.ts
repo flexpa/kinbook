@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import { lint } from "../src/lint";
+import { parse } from "../src/parse";
 import { toGedcom55, toGedcom70 } from "../src/index";
 import type { GedcomDocument } from "../src/model";
 
@@ -95,3 +96,44 @@ test("fatal parse error returns exitCode 2", () => {
   expect(res.exitCode).toBe(2);
   expect(res.findings[0]!.rule).toBe("parse");
 });
+
+const dateRules = (date: string) => rules(`0 HEAD\n1 DATE ${date}\n0 TRLR`, "70");
+
+test("dates preserve phrases, ranges, periods and qualifiers", () => {
+  for (const date of [
+    "1900", "@#JULIAN@ 1900 (approximate)", "(unknown)", "1900 (a (b)",
+    "bet 1 JAN 1900  and\tFEB 1901", "FROM 1900 TO 1902", "from\t1900",
+    "TO 1900", "ABT 1731/32", "INT unclear",
+  ]) expect(dateRules(date)).toEqual([]);
+  for (const date of [
+    "1900 (a) (b)", "1900 (open", "BET 1900", "BET 1900 AND 1901 AND 1902",
+    "FROM 1900 TO", "FROM 1900TO 1901", "TO unknown",
+  ]) expect(dateRules(date)).toEqual(["bad-date"]);
+});
+
+test("line parsing preserves references, absent values and internal whitespace", () => {
+  expect(parse(" 0\t@I1@  INDI\r\n1 NAME   A  /B/  ")).toEqual([{
+    level: 0, xref: "@I1@", tag: "INDI", value: null, line: 1,
+    children: [{ level: 1, xref: null, tag: "NAME", value: "A  /B/", line: 2, children: [] }],
+  }]);
+  expect(() => parse("0 @I1 INDI")).toThrow("invalid GEDCOM line");
+});
+
+const gap = " ".repeat(100_000);
+for (const [name, date] of [
+  ["phrase", "1900 " + "(".repeat(100_000)],
+  ["range", `BET 1900${gap}OR 1901`],
+  ["period", `FROM 1900${gap}UNTIL 1901`],
+] as const) {
+  test(`rejects a long malformed ${name}`, () => {
+    expect(dateRules(date)).toEqual(["bad-date"]);
+  }, 1000);
+}
+
+test("accepts a long qualifier separator", () => {
+  expect(dateRules(`TO${gap}1900`)).toEqual([]);
+}, 1000);
+
+test("rejects a line break inside a value after a long separator", () => {
+  expect(() => parse(`9 0${gap}a\u2028b`)).toThrow("invalid GEDCOM line");
+}, 1000);

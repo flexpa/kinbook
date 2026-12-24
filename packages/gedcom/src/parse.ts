@@ -36,7 +36,7 @@ export function parse(text: string): GedNode[] {
 
 function parseLine(line: string): GedNode {
   // level [xref] TAG [value]
-  const m = /^(\d+)(?:\s+(@[^@]+@))?\s+([A-Z0-9_]+)(?:\s+(.*))?$/.exec(line.trim());
+  const m = /^(\d+)(?:\s+(@[^@]+@))?\s+([A-Z0-9_]+)(?:\s+(\S.*))?$/.exec(line.trim());
   if (!m) throw new Error(`invalid GEDCOM line: ${line}`);
   return node(Number(m[1]), m[3]!, m[4] ?? null, m[2] ?? null);
 }
