@@ -186,19 +186,26 @@ function baseDate(s: string): boolean {
 function isValidDate(v: string): boolean {
   let s = v.trim();
   s = s.replace(/^@#[A-Z]+@\s*/i, "");
-  s = s.replace(/\s*\([^)]*\)\s*$/, "");
-  s = s.trim();
+  if (s.endsWith(")")) {
+    // A trailing phrase can contain opening parentheses, but no closing ones.
+    const start = s.indexOf("(", s.lastIndexOf(")", s.length - 2) + 1);
+    if (start !== -1) s = s.slice(0, start).trimEnd();
+  }
   if (!s) return true;
   if (/^INT\b/i.test(s)) return true;
 
-  const bet = /^BET\s+(.+?)\s+AND\s+(.+)$/i.exec(s);
-  if (bet) return baseDate(bet[1]!) && baseDate(bet[2]!);
+  const prefix = /^(BET|FROM|ABT|EST|CAL|BEF|AFT|TO)\s+/i.exec(s);
+  if (!prefix) return baseDate(s);
 
-  const from = /^FROM\s+(.+?)\s+TO\s+(.+)$/i.exec(s);
-  if (from) return baseDate(from[1]!) && baseDate(from[2]!);
-
-  const pre = /^(?:ABT|EST|CAL|BEF|AFT|TO|FROM)\s+(.+)$/i.exec(s);
-  if (pre) s = pre[1]!.trim();
-
-  return baseDate(s);
+  const rest = s.slice(prefix[0].length);
+  const qualifier = prefix[1]!.toUpperCase();
+  if (qualifier === "BET" || qualifier === "FROM") {
+    const separator = (qualifier === "BET" ? /\sAND\s/i : /\sTO\s/i).exec(rest);
+    if (separator) {
+      return baseDate(rest.slice(0, separator.index)) &&
+        baseDate(rest.slice(separator.index + separator[0].length));
+    }
+    if (qualifier === "BET") return false;
+  }
+  return baseDate(rest);
 }
