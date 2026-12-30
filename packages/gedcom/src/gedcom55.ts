@@ -1,7 +1,7 @@
 import type { GedcomDocument } from "./model";
 import { child, node, type GedNode } from "./model";
 import { write } from "./write";
-import { attachCitation, attachEvent, mediaRecord, repositoryRecord, sourceRecord } from "./records";
+import { addText, attachCitation, attachEvent, mediaRecord, repositoryRecord, sourceRecord } from "./records";
 
 /**
  * Build a GEDCOM 5.5.5 record tree from a dialect-agnostic document and
@@ -32,9 +32,11 @@ function header55() {
 function individual55(indi: GedcomDocument["individuals"][number]) {
   const r = node(0, "INDI", null, indi.xref);
   for (const n of indi.names) {
-    const name = child(r, "NAME", nameValue(n));
-    if (n.given) child(name, "GIVN", n.given);
-    if (n.surname) child(name, "SURN", n.surname);
+    const name = addText(r, "NAME", nameValue(n));
+    if (n.prefix) addText(name, "NPFX", n.prefix);
+    if (n.given) addText(name, "GIVN", n.given);
+    if (n.surname) addText(name, "SURN", n.surname);
+    if (n.suffix) addText(name, "NSFX", n.suffix);
   }
   if (indi.sex) child(r, "SEX", indi.sex.toUpperCase().slice(0, 1));
   for (const ev of indi.events) attachEvent(r, ev, "55");
@@ -67,11 +69,7 @@ function nameValue(n: { given: string; surname: string; suffix?: string | null }
 
 /** Emit a NOTE sub-record, using CONT for multi-line text. */
 export function addNote(parent: GedNode, text: string): void {
-  const lines = text.split("\n");
-  const note = child(parent, "NOTE", lines[0] || null);
-  for (let i = 1; i < lines.length; i++) {
-    child(note, "CONT", lines[i]!);
-  }
+  addText(parent, "NOTE", text);
 }
 
 export { nameValue };

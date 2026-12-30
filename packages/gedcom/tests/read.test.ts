@@ -151,3 +151,10 @@ test("what the writer emits, the reader reads back", () => {
   expect(ada.events[0]).toMatchObject({ type: "birth", place: "London" });
   expect(ada.events[0]?.date).toMatchObject({ qualifier: "about", year: 1815, month: 12, day: 10 });
 });
+
+test("a name with a very long run of spaces is read quickly", () => {
+  const gap = " ".repeat(100_000);
+  const { doc } = readGedcom(`${head}0 @I1@ INDI\n1 NAME Ann${gap}Marie /Lee\n0 @I2@ INDI\n1 NAME Ann${gap}/Lee/ Jr.\n0 TRLR`);
+  expect(doc.individuals[0]?.names[0]).toMatchObject({ given: `Ann${gap}Marie /Lee`, surname: "" });
+  expect(doc.individuals[1]?.names[0]).toMatchObject({ given: "Ann", surname: "Lee", suffix: "Jr." });
+}, 1000);

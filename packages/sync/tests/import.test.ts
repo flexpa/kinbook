@@ -211,3 +211,47 @@ test("sources, citations, media and custom events survive import → export → 
     expect((await second.store.getPerson("I3"))?.events.find((e) => e.type === "custom")?.value).toBe("Arrival");
   }
 });
+
+test("line breaks, name parts, sex and other calendars survive import → export → import", async () => {
+  const text = [
+    "0 HEAD",
+    "0 @I1@ INDI",
+    "1 NAME Ann /Lee/ III",
+    "2 NPFX Dr.",
+    "2 GIVN Ann",
+    "3 CONT Marie",
+    "1 SEX X",
+    "1 BIRT",
+    "2 DATE @#DJULIAN@ 1 JAN 1700",
+    "2 PLAC Cork",
+    "3 CONT 0 @I9@ INDI",
+    "1 EVEN",
+    "2 TYPE Arrival",
+    "3 CONT by ship",
+    "0 @O1@ OBJE",
+    "1 FILE photo",
+    "2 CONT one.jpg",
+    "0 @R1@ REPO",
+    "1 NAME County",
+    "2 CONT archive",
+    "0 TRLR",
+  ].join("\n");
+  const first = open();
+  await first.store.importGedcom(text);
+
+  for (const format of ["gedcom55", "gedcom70"] as const) {
+    const second = open();
+    const r = await second.store.importGedcom(await first.store.exportTree(format));
+    expect(r).toMatchObject({ people: 1, events: 2, media: 1, warnings: [], ignoredTags: {} });
+
+    const ann = await second.store.getPerson("I1");
+    expect(ann?.names[0]).toMatchObject({ prefix: "Dr.", given: "Ann\nMarie", surname: "Lee", suffix: "III" });
+    expect(ann?.sex).toBe("other");
+    const birth = ann?.events.find((e) => e.type === "birth");
+    expect(birth?.place?.name).toBe("Cork\n0 @I9@ INDI");
+    expect(birth?.date).toMatchObject({ calendar: "julian", year: 1700, month: 1, day: 1 });
+    expect(ann?.events.find((e) => e.type === "custom")?.value).toBe("Arrival\nby ship");
+    expect(second.db.query("SELECT file_ref FROM media").get()).toEqual({ file_ref: "photo\none.jpg" });
+    expect(second.db.query("SELECT name FROM repositories").get()).toEqual({ name: "County\narchive" });
+  }
+});

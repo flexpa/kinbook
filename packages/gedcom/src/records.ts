@@ -11,7 +11,7 @@ export type Dialect = "55" | "70";
 
 /** Emit `tag` with multi-line text, continuing with CONT lines. */
 export function addText(parent: GedNode, tag: string, text: string): GedNode {
-  const lines = text.split("\n");
+  const lines = text.split(/\r\n|\r|\n/);
   const n = child(parent, tag, lines[0] || null);
   for (let i = 1; i < lines.length; i++) child(n, "CONT", lines[i]!);
   return n;
@@ -35,18 +35,18 @@ export function attachEvent(parent: GedNode, ev: GedEvent, dialect: Dialect): vo
     } else {
       // anything else is a generic event; both dialects want its kind in TYPE
       e = child(parent, "EVEN");
-      child(e, "TYPE", ev.value || "Event");
+      addText(e, "TYPE", ev.value || "Event");
     }
   } else if (ev.type === "occupation" && ev.value) {
     e = addText(parent, "OCCU", ev.value);
   } else {
     e = child(parent, eventTag(ev.type, dialect));
-    if (ev.value) child(e, "TYPE", ev.value);
+    if (ev.value) addText(e, "TYPE", ev.value);
   }
 
   const d = formatDate(ev.date);
   if (d) child(e, "DATE", d);
-  if (ev.place) child(e, "PLAC", ev.place);
+  if (ev.place) addText(e, "PLAC", ev.place);
   for (const c of ev.citations ?? []) attachCitation(e, c);
   for (const note of ev.notes ?? []) addText(e, "NOTE", note);
 }
@@ -68,7 +68,7 @@ export function sourceRecord(s: GedSource): GedNode {
 
 export function mediaRecord(m: GedMedia, dialect: Dialect): GedNode {
   const r = node(0, "OBJE", null, m.xref);
-  const file = child(r, "FILE", m.fileRef || null);
+  const file = addText(r, "FILE", m.fileRef ?? "");
   // 5.5.x names a format ("jpg"); 7.0 wants a media type ("image/jpeg")
   const form = dialect === "70" ? m.mime ?? mimeFor(m.form) : m.form ?? formFor(m.mime);
   if (form) child(file, "FORM", form);
@@ -78,7 +78,7 @@ export function mediaRecord(m: GedMedia, dialect: Dialect): GedNode {
 
 export function repositoryRecord(r: GedRepository): GedNode {
   const n = node(0, "REPO", null, r.xref);
-  child(n, "NAME", r.name || "(unnamed repository)");
+  addText(n, "NAME", r.name || "(unnamed repository)");
   return n;
 }
 

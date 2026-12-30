@@ -99,7 +99,7 @@ export function readGedcom(text: string): ReadResult {
 
 // ── Lines ────────────────────────────────────────────────────────────────────
 
-const LINE = /^\s*(\d+)\s+(?:(@[^@\s]+@)\s+)?([A-Za-z0-9_]+)(?: (.*))?$/;
+const LINE = /^\s*(\d+)\s+(?:(@[^@\s]+@)\s+)?([A-Za-z0-9_]+)(?: (.*))?$/s;
 
 /**
  * Build the node forest. Keeps value whitespace intact (CONC joins depend
@@ -233,6 +233,7 @@ function readIndividual(r: GedNode, ctx: Ctx): GedIndividual {
         break;
       case "OBJE":
         if (isPointer(c.value)) indi.mediaXrefs!.push(c.value.trim());
+        else ctx.ignore(c.tag);
         break;
       default: {
         const ev = readEvent(c, ctx);
@@ -275,6 +276,7 @@ function readFamily(r: GedNode, ctx: Ctx): GedFamily {
         break;
       case "OBJE":
         if (isPointer(c.value)) fam.mediaXrefs!.push(c.value.trim());
+        else ctx.ignore(c.tag);
         break;
       default: {
         const ev = readEvent(c, ctx);
@@ -287,12 +289,13 @@ function readFamily(r: GedNode, ctx: Ctx): GedFamily {
 }
 
 function readName(n: GedNode): GedName {
-  const raw = (n.value ?? "").trim();
-  // "Given Names /Surname/ Suffix"
-  const m = /^([^/]*?)\s*(?:\/([^/]*)\/\s*(.*))?$/.exec(raw);
-  const given = valueOf(n, "GIVN") ?? (m?.[1] ?? raw).trim();
-  const surname = valueOf(n, "SURN") ?? (m?.[2] ?? "").trim();
-  const suffix = valueOf(n, "NSFX") ?? ((m?.[3] ?? "").trim() || null);
+  const raw = textOf(n).trim();
+  // "Given Names /Surname/ Suffix"; without both slashes it is all given name
+  const parts = raw.split("/");
+  const hasSurname = parts.length > 2;
+  const given = valueOf(n, "GIVN") ?? (hasSurname ? parts[0]! : raw).trim();
+  const surname = valueOf(n, "SURN") ?? (hasSurname ? parts[1]! : "").trim();
+  const suffix = valueOf(n, "NSFX") ?? (parts.slice(2).join("/").trim() || null);
   const prefix = valueOf(n, "NPFX");
   return { given, surname, prefix, suffix };
 }
@@ -481,7 +484,9 @@ export function parseGedcomDate(raw: string): GenDate | null {
   const structured = (year: number, month: number | null, day: number | null): GenDate | null => {
     if (month != null && (month < 1 || month > 12)) return null;
     if (day != null && (day < 1 || day > 31)) return null;
-    return { qualifier, calendar, year, month, day, text: null };
+    // the writers emit no calendar, so other calendars keep their wording
+    const text = calendar === "gregorian" ? null : raw.trim().replace(/\s+/g, " ");
+    return { qualifier, calendar, year, month, day, text };
   };
 
   let m: RegExpExecArray | null;

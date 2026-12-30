@@ -1,7 +1,7 @@
 import type { GedcomDocument } from "./model";
 import { child, node } from "./model";
 import { write } from "./write";
-import { attachCitation, attachEvent, mediaRecord, repositoryRecord, sourceRecord } from "./records";
+import { addText, attachCitation, attachEvent, mediaRecord, repositoryRecord, sourceRecord } from "./records";
 import { addNote, nameValue } from "./gedcom55";
 
 /**
@@ -34,9 +34,11 @@ function header70() {
 function individual70(indi: GedcomDocument["individuals"][number]) {
   const r = node(0, "INDI", null, indi.xref);
   for (const n of indi.names) {
-    const name = child(r, "NAME", nameValue(n));
-    if (n.given) child(name, "GIVN", n.given);
-    if (n.surname) child(name, "SURN", n.surname); // 7.0 prefers structured name parts
+    const name = addText(r, "NAME", nameValue(n));
+    if (n.prefix) addText(name, "NPFX", n.prefix);
+    if (n.given) addText(name, "GIVN", n.given);
+    if (n.surname) addText(name, "SURN", n.surname); // 7.0 prefers structured name parts
+    if (n.suffix) addText(name, "NSFX", n.suffix);
   }
   if (indi.sex) child(r, "SEX", indi.sex.toUpperCase().slice(0, 1));
   for (const ev of indi.events) attachEvent(r, ev, "70");

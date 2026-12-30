@@ -200,7 +200,8 @@ function sexOf(s: string | undefined): Sex {
   switch ((s ?? "").toUpperCase().slice(0, 1)) {
     case "M": return "male";
     case "F": return "female";
-    case "X": return "other";
+    case "X":
+    case "O": return "other"; // "O" is what our own export writes
     default: return "unknown";
   }
 }
