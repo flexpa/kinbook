@@ -48,6 +48,11 @@ export interface Event {
   /** array of GEDCOM source record references */
   sourceRefs?: string[];
   notes?: string | null;
+  /**
+   * Detail the type alone does not carry: an occupation's text, the kind of a
+   * "custom" event ("Arrival", "BAPM"). Set by GEDCOM import.
+   */
+  value?: string | null;
 }
 
 export interface FamilyRole {

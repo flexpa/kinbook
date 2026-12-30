@@ -4,6 +4,7 @@ import { Repositories, TreeDatabase } from "@kinbook/database";
 import { SyncStore } from "./store";
 
 export { SyncStore } from "./store";
+export { importGedcom } from "./import";
 
 /**
  * Open the tree on disk, register the sync store as the shared actions layer,
